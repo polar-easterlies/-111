@@ -1,7 +1,8 @@
+```markdown
 #基于符号化切片与大模型的跨项目漏洞修复模式挖掘
 一、项目总体规划
 1.1 项目架构设计
-text
+```
 CrossProjectVulFixMining/
 ├── data/                    # 数据管理
 ├── src/                     # 源代码
@@ -11,6 +12,7 @@ CrossProjectVulFixMining/
 ├── tests/                   # 测试
 ├── deployment/              # 部署配置
 └── results/                 # 结果输出
+```
 1.2 技术栈选择
 编程语言: Python 3.8+
 
@@ -27,7 +29,7 @@ CrossProjectVulFixMining/
 二、详细开发流程
 2.1 阶段一：数据收集与预处理（4-6周）
 工具配置：
-python
+```python
 # requirements_data.txt
 gitpython>=3.1.30
 requests>=2.28.0
@@ -35,10 +37,11 @@ beautifulsoup4>=4.11.0
 pandas>=1.5.0
 numpy>=1.21.0
 tqdm>=4.64.0
+```
 具体步骤：
 漏洞数据库构建
 
-python
+```python
 # src/data_collection/vulnerability_scraper.py
 class VulnerabilityScraper:
     def __init__(self):
@@ -53,9 +56,10 @@ class VulnerabilityScraper:
     def extract_github_patches(self, repo_links):
         # 从GitHub提取修复补丁
         pass
+```
 代码仓库克隆与处理
 
-python
+```python
 # src/data_collection/git_manager.py
 class GitPatchExtractor:
     def extract_commits_with_keywords(self, keywords):
@@ -65,19 +69,21 @@ class GitPatchExtractor:
     def parse_patch_files(self, commit_hashes):
         # 解析补丁文件
         pass
+```
 2.2 阶段二：特征提取模块开发（8-10周）
 工具配置：
-python
+```python
 # requirements_features.txt
 tree-sitter>=0.20.0
 libsa>=0.1.0
 networkx>=2.8.0
 transformers>=4.20.0
 torch>=1.12.0
+```
 具体实现：
 符号化切片模块
 
-python
+```python
 # src/feature_extraction/symbolic_slicer.py
 class SymbolicSlicer:
     def __init__(self):
@@ -90,9 +96,10 @@ class SymbolicSlicer:
         pdg = self.analyzer.build_pdg(ast)
         slice = self.analyzer.backward_slice(pdg, target_line)
         return self.symbolic_execution(slice)
+```
 多维度特征提取
 
-python
+```python
 # src/feature_extraction/multi_feature_extractor.py
 class MultiFeatureExtractor:
     def extract_structural_features(self, ast):
@@ -109,8 +116,9 @@ class MultiFeatureExtractor:
         tokenizer = AutoTokenizer.from_pretrained("microsoft/codebert-base")
         # 特征提取逻辑
         pass
+```
 2.3 阶段三：相似性检测算法（6-8周）
-python
+```python
 # src/similarity/multi_similarity_detector.py
 class MultiSimilarityDetector:
     def __init__(self):
@@ -131,8 +139,9 @@ class MultiSimilarityDetector:
                       0.2 * syntactic_score + 
                       0.5 * semantic_score)
         return final_score
+```
 2.4 阶段四：系统集成与测试（4-6周）
-python
+```python
 # src/system/main_pipeline.py
 class VulFixMiningPipeline:
     def __init__(self):
@@ -156,9 +165,10 @@ class VulFixMiningPipeline:
             })
         
         return results
+```
 三、GitHub仓库详细文件结构
 3.1 根目录结构
-text
+```
 CrossProjectVulFixMining/
 ├── .github/
 │   ├── workflows/
@@ -292,9 +302,10 @@ CrossProjectVulFixMining/
 ├── pyproject.toml
 ├── Makefile
 └── main.py                # 主入口文件
+```
 3.2 关键配置文件示例
 main_config.yaml
-yaml
+```yaml
 project:
   name: "CrossProjectVulFixMining"
   version: "1.0.0"
@@ -334,8 +345,9 @@ models:
     batch_size: 16
     max_length: 512
     learning_rate: 2e-5
+```
 requirements/base.txt
-text
+```
 # 核心依赖
 python>=3.8,<3.11
 torch>=1.12.0
@@ -366,9 +378,10 @@ fastapi>=0.85.0
 tqdm>=4.64.0
 pyyaml>=6.0
 click>=8.1.0
+```
 3.3 部署和开发脚本
 setup.py
-python
+```python
 from setuptools import setup, find_packages
 
 setup(
@@ -386,8 +399,9 @@ setup(
         ]
     }
 )
+```
 Makefile
-makefile
+```makefile
 .PHONY: install test run deploy clean
 
 install:
@@ -417,9 +431,10 @@ train:
 
 experiment:
 	bash scripts/run_experiments.sh
+```
 四、开发环境配置
 4.1 环境设置脚本
-bash
+```bash
 #!/bin/bash
 # scripts/setup_environment.sh
 
@@ -436,8 +451,9 @@ python -c "from transformers import AutoModel; AutoModel.from_pretrained('micros
 
 # 设置数据目录
 mkdir -p data/raw data/processed data/datasets
+```
 4.2 Docker配置
-dockerfile
+```dockerfile
 # deployment/docker/Dockerfile
 FROM python:3.9-slim
 
@@ -467,9 +483,10 @@ USER user
 EXPOSE 8000
 
 CMD ["python", "main.py"]
+```
 五、测试和质量保证
 5.1 测试配置
-python
+```python
 # tests/conftest.py
 import pytest
 import sys
@@ -485,8 +502,9 @@ def sample_patch_data():
         'language': 'c',
         'cve_id': 'CVE-2023-XXXXX'
     }
+```
 5.2 CI/CD配置
-yaml
+```yaml
 # .github/workflows/ci.yml
 name: CI Pipeline
 
@@ -508,3 +526,5 @@ jobs:
     - name: Run tests
       run: |
         python -m pytest tests/ -v --cov=src
+```
+```
