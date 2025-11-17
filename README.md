@@ -1,18 +1,31 @@
-```markdown
-#基于符号化切片与大模型的跨项目漏洞修复模式挖掘
 一、项目总体规划
 1.1 项目架构设计
-```
-CrossProjectVulFixMining/
-├── data/                    # 数据管理
-├── src/                     # 源代码
-├── models/                  # 模型文件
-├── experiments/             # 实验记录
-├── docs/                    # 文档
-├── tests/                   # 测试
-├── deployment/              # 部署配置
-└── results/                 # 结果输出
-```
+
+## 目录说明
+
+### 📁 data/
+数据管理目录，用于存储和预处理项目相关的数据集。
+
+### 📁 src/
+源代码目录，包含项目的主要实现代码。
+
+### 📁 models/
+模型文件目录，存储训练好的模型和模型配置。
+
+### 📁 experiments/
+实验记录目录，保存实验过程、参数和结果。
+
+### 📁 docs/
+项目文档目录，包含技术文档、API文档等。
+
+### 📁 tests/
+测试目录，包含单元测试、集成测试等测试代码。
+
+### 📁 deployment/
+部署配置目录，包含容器化配置、环境配置等部署相关文件。
+
+### 📁 results/
+结果输出目录，保存项目运行产生的各种结果文件。
 1.2 技术栈选择
 编程语言: Python 3.8+
 
@@ -528,3 +541,606 @@ jobs:
         python -m pytest tests/ -v --cov=src
 ```
 ```
+说明：
+一、输入数据格式与要求
+1.1 输入数据来源
+主要数据源：
+漏洞数据库：
+
+NVD (National Vulnerability Database)
+
+CVE Details
+
+GitHub Security Advisories
+
+Snyk Vulnerability Database
+
+代码仓库：
+
+GitHub (包含安全修复的仓库)
+
+GitLab
+
+Apache Software Foundation
+
+Linux Kernel
+
+补丁数据：
+
+Git commits with security-related keywords
+
+Pull requests with vulnerability fixes
+
+1.2 输入数据格式
+1.2.1 漏洞元数据格式 (JSON)
+json
+{
+  "cve_id": "CVE-2021-44228",
+  "description": "Apache Log4j2 JNDI features do not protect against attacker controlled LDAP and other JNDI related endpoints",
+  "severity": "CRITICAL",
+  "cvss_score": 10.0,
+  "affected_versions": ["2.0-beta9", "2.0-rc1"],
+  "fixed_versions": ["2.15.0"],
+  "references": [
+    {
+      "type": "patch",
+      "url": "https://github.com/apache/logging-log4j2/commit/a1b2c3d4",
+      "commit_hash": "a1b2c3d4"
+    }
+  ],
+  "vulnerability_type": "RCE",
+  "language": "java"
+}
+1.2.2 代码补丁格式
+diff
+# Git diff format
+--- a/src/main/java/org/apache/logging/log4j/core/net/JndiManager.java
++++ b/src/main/java/org/apache/logging/log4j/core/net/JndiManager.java
+@@ -150,6 +150,9 @@ public class JndiManager {
+         } catch (NamingException e) {
+             LOGGER.warn("Error looking up JNDI resource [{}].", name, e);
+             return null;
++        } catch (Exception e) {
++            LOGGER.warn("Error looking up JNDI resource [{}].", name, e);
++            return null;
+         }
+     }
+1.2.3 代码切片输入格式
+python
+# Python字典格式
+{
+  "slice_id": "slice_001",
+  "vulnerable_code": "String lookup(String name) {\n  Context ctx = new InitialContext();\n  return (String) ctx.lookup(name);\n}",
+  "fixed_code": "String lookup(String name) {\n  if (name.startsWith(\"ldap:\") || name.startsWith(\"rmi:\")) {\n    return null;\n  }\n  Context ctx = new InitialContext();\n  return (String) ctx.lookup(name);\n}",
+  "language": "java",
+  "vulnerability_type": "JNDI_Injection",
+  "slice_context": {
+    "imports": ["javax.naming.*"],
+    "class_context": "JndiManager",
+    "method_context": "lookup"
+  },
+  "data_flow": ["name -> ctx.lookup -> return"],
+  "control_flow": ["if-statement", "return-statement"]
+}
+1.3 数据预处理要求
+1.3.1 数据清洗规则
+python
+# src/data_collection/data_cleaner.py
+class DataCleaner:
+    def clean_code_snippet(self, code):
+        """代码清理规则"""
+        rules = [
+            # 移除注释
+            (r'//.*$', ''),  # 单行注释
+            (r'/\*.*?\*/', '', re.DOTALL),  # 多行注释
+            # 标准化空白字符
+            (r'\s+', ' '),
+            # 移除空行
+            (r'\n\s*\n', '\n')
+        ]
+        cleaned_code = code
+        for pattern, replacement in rules:
+            cleaned_code = re.sub(pattern, replacement, cleaned_code)
+        return cleaned_code.strip()
+    
+    def validate_patch_pair(self, before, after):
+        """验证补丁对的有效性"""
+        conditions = [
+            len(before) > 10,  # 最小代码长度
+            len(after) > 10,
+            before != after,   # 必须有修改
+            self.is_valid_syntax(before),  # 语法验证
+            self.is_valid_syntax(after)
+        ]
+        return all(conditions)
+二、详细处理流程说明
+2.1 完整处理流水线
+python
+# src/system/main_pipeline.py
+class VulFixMiningPipeline:
+    def __init__(self, config):
+        self.config = config
+        self.data_loader = DataLoader(config)
+        self.slicer = SymbolicSlicer(config)
+        self.feature_extractor = MultiFeatureExtractor(config)
+        self.similarity_detector = MultiSimilarityDetector(config)
+        self.pattern_miner = PatternMiner(config)
+    
+    def process(self):
+        """完整处理流程"""
+        # 1. 数据加载与预处理
+        raw_data = self.data_loader.load_vulnerability_data()
+        cleaned_data = self.data_loader.clean_and_validate(raw_data)
+        
+        # 2. 符号化切片
+        slices = []
+        for patch in cleaned_data:
+            code_slices = self.slicer.extract_symbolic_slices(
+                patch['vulnerable_code'], 
+                patch['fixed_code'],
+                patch['change_locations']
+            )
+            slices.extend(code_slices)
+        
+        # 3. 多维度特征提取
+        features = []
+        for slice in slices:
+            feature_vector = self.feature_extractor.extract_all_features(slice)
+            features.append({
+                'slice': slice,
+                'features': feature_vector
+            })
+        
+        # 4. 相似性检测
+        similarity_matrix = self.similarity_detector.compute_similarity_matrix(features)
+        
+        # 5. 模式挖掘
+        patterns = self.pattern_miner.mine_patterns(features, similarity_matrix)
+        
+        # 6. 结果验证与评估
+        evaluation_results = self.evaluate_patterns(patterns)
+        
+        return {
+            'slices': slices,
+            'features': features,
+            'similarity_matrix': similarity_matrix,
+            'patterns': patterns,
+            'evaluation': evaluation_results
+        }
+2.2 符号化切片详细流程
+python
+# src/feature_extraction/symbolic_slicer.py
+class SymbolicSlicer:
+    def extract_symbolic_slices(self, vulnerable_code, fixed_code, change_locations):
+        """符号化切片详细流程"""
+        
+        # 1. 代码解析
+        vulnerable_ast = self.parser.parse(vulnerable_code)
+        fixed_ast = self.parser.parse(fixed_code)
+        
+        # 2. 构建程序依赖图
+        vulnerable_pdg = self.pdg_builder.build(vulnerable_ast)
+        fixed_pdg = self.pdg_builder.build(fixed_ast)
+        
+        slices = []
+        
+        # 3. 对每个变更位置进行切片
+        for location in change_locations:
+            # 前向切片
+            forward_slice = self.forward_slice(vulnerable_pdg, location)
+            # 后向切片
+            backward_slice = self.backward_slice(vulnerable_pdg, location)
+            
+            # 4. 符号化处理
+            symbolic_slice = self.symbolize_slice(forward_slice + backward_slice)
+            
+            # 5. 上下文信息提取
+            context = self.extract_context(symbolic_slice, vulnerable_ast)
+            
+            slices.append({
+                'vulnerable_slice': symbolic_slice,
+                'fixed_slice': self.extract_fixed_counterpart(fixed_pdg, location),
+                'context': context,
+                'change_type': self.classify_change_type(vulnerable_code, fixed_code, location)
+            })
+        
+        return slices
+    
+    def symbolize_slice(self, code_slice):
+        """符号化处理：将具体标识符替换为符号"""
+        # 变量名符号化
+        symbolized = re.sub(r'\b[a-zA-Z_][a-zA-Z0-9_]*\b', 
+                          lambda m: f'VAR_{hash(m.group()) % 1000}', 
+                          code_slice)
+        
+        # 字面量符号化
+        symbolized = re.sub(r'\b\d+\b', 'NUM_LITERAL', symbolized)
+        symbolized = re.sub(r'".*?"', 'STR_LITERAL', symbolized)
+        
+        return symbolized
+2.3 多维度特征提取流程
+python
+# src/feature_extraction/multi_feature_extractor.py
+class MultiFeatureExtractor:
+    def extract_all_features(self, code_slice):
+        """提取结构、语法、语义特征"""
+        
+        features = {}
+        
+        # 1. 结构特征
+        features['structural'] = self.extract_structural_features(code_slice)
+        
+        # 2. 语法特征  
+        features['syntactic'] = self.extract_syntactic_features(code_slice)
+        
+        # 3. 语义特征
+        features['semantic'] = self.extract_semantic_features(code_slice)
+        
+        # 4. 混合特征
+        features['hybrid'] = self.fuse_features(
+            features['structural'],
+            features['syntactic'], 
+            features['semantic']
+        )
+        
+        return features
+    
+    def extract_structural_features(self, code_slice):
+        """提取AST和PDG结构特征"""
+        ast = self.parser.parse(code_slice)
+        
+        structural_features = {
+            'ast_depth': self.calculate_ast_depth(ast),
+            'node_types': self.extract_node_type_distribution(ast),
+            'control_flow_complexity': self.calculate_cyclomatic_complexity(ast),
+            'data_dependencies': self.extract_data_dependencies(ast),
+            'control_dependencies': self.extract_control_dependencies(ast)
+        }
+        
+        return structural_features
+    
+    def extract_semantic_features(self, code_slice):
+        """使用大模型提取语义特征"""
+        # CodeBERT特征提取
+        codebert_features = self.codebert_model.encode(
+            code_slice, 
+            batch_size=self.config.batch_size,
+            show_progress_bar=False
+        )
+        
+        # GraphCodeBERT特征提取
+        graph_features = self.graphcodebert_model.encode(
+            code_slice,
+            convert_to_tensor=True
+        )
+        
+        return {
+            'codebert_embedding': codebert_features,
+            'graphcodebert_embedding': graph_features,
+            'semantic_similarity': self.compute_semantic_similarity(codebert_features)
+        }
+三、输出结果说明
+3.1 主要输出类型
+3.1.1 相似性检测结果
+json
+{
+  "similar_patch_pairs": [
+    {
+      "patch1": {
+        "cve_id": "CVE-2021-44228",
+        "repository": "apache/logging-log4j2",
+        "commit_hash": "a1b2c3d4"
+      },
+      "patch2": {
+        "cve_id": "CVE-2022-12345", 
+        "repository": "example/other-project",
+        "commit_hash": "e5f6g7h8"
+      },
+      "similarity_score": 0.92,
+      "similarity_breakdown": {
+        "structural": 0.85,
+        "syntactic": 0.78,
+        "semantic": 0.95
+      },
+      "confidence": "high",
+      "pattern_type": "input_validation_addition"
+    }
+  ]
+}
+3.1.2 漏洞修复模式
+json
+{
+  "pattern_id": "PATTERN_001",
+  "pattern_name": "Input_Validation_Before_Dangerous_Operation",
+  "description": "在危险操作前添加输入验证检查",
+  "frequency": 156,
+  "confidence": 0.89,
+  "examples": [
+    {
+      "vulnerable_template": "dangerous_operation(user_input);",
+      "fixed_template": "if (!is_valid(user_input)) { return error; } dangerous_operation(user_input);",
+      "occurrences": [
+        {"cve": "CVE-2021-44228", "file": "JndiManager.java"},
+        {"cve": "CVE-2022-12345", "file": "UserController.java"}
+      ]
+    }
+  ],
+  "applicable_languages": ["java", "c", "cpp", "python"],
+  "detection_rules": {
+    "structural_pattern": "IF_STATEMENT -> METHOD_CALL",
+    "semantic_pattern": "VALIDATION -> DANGEROUS_OPERATION"
+  }
+}
+3.1.3 知识图谱输出
+python
+# Neo4j Cypher格式
+"""
+CREATE 
+(v1:Vulnerability {cve_id: 'CVE-2021-44228', severity: 'CRITICAL'}),
+(p1:Patch {commit_hash: 'a1b2c3d4', repository: 'apache/logging-log4j2'}),
+(pat1:Pattern {pattern_id: 'PATTERN_001', name: 'Input_Validation'}),
+(v1)-[:FIXED_BY]->(p1),
+(p1)-[:FOLLOWS]->(pat1),
+(pat1)-[:APPLIES_TO]->(l1:Language {name: 'java'})
+"""
+3.1.4 可视化报告
+相似性热力图: 显示不同补丁之间的相似度
+
+模式分布图: 显示不同修复模式的频率分布
+
+时间趋势图: 显示修复模式的演进趋势
+
+项目关联图: 显示不同项目之间的漏洞修复关联
+
+3.2 性能评估输出
+json
+{
+  "evaluation_metrics": {
+    "similarity_detection": {
+      "precision": 0.91,
+      "recall": 0.87,
+      "f1_score": 0.89,
+      "accuracy": 0.90
+    },
+    "pattern_mining": {
+      "pattern_coverage": 0.78,
+      "pattern_quality": 0.85,
+      "novelty_score": 0.67
+    },
+    "robustness_testing": {
+      "variable_renaming_resistance": 0.94,
+      "logic_restructuring_resistance": 0.82,
+      "comment_addition_resistance": 0.98
+    }
+  },
+  "comparison_with_baselines": {
+    "sourcerercc": {"f1_score": 0.75, "improvement": "+18.7%"},
+    "nicad": {"f1_score": 0.68, "improvement": "+30.9%"},
+    "codebert_baseline": {"f1_score": 0.82, "improvement": "+8.5%"}
+  }
+}
+四、深度学习和大模型方案
+4.1 预训练模型选择
+4.1.1 代码理解模型
+python
+# src/models/transformers.py
+class CodeUnderstandingModels:
+    def __init__(self):
+        self.models = {
+            # 基础代码理解模型
+            'codebert': {
+                'model_name': 'microsoft/codebert-base',
+                'embedding_dim': 768,
+                'max_length': 512,
+                'special_tokens': ['<code>', '</code>']
+            },
+            # 图结构代码理解
+            'graphcodebert': {
+                'model_name': 'microsoft/graphcodebert-base',
+                'embedding_dim': 768,
+                'graph_aware': True
+            },
+            # 多语言代码理解
+            'unixcoder': {
+                'model_name': 'microsoft/unixcoder-base',
+                'embedding_dim': 768,
+                'multilingual': True
+            },
+            # 代码生成与理解
+            'codet5': {
+                'model_name': 'Salesforce/codet5-base',
+                'embedding_dim': 768,
+                'encoder_decoder': True
+            }
+        }
+4.1.2 自定义模型架构
+python
+# src/models/neural_networks.py
+class MultiModalSimilarityModel(nn.Module):
+    def __init__(self, config):
+        super().__init__()
+        
+        # 结构特征编码器
+        self.structural_encoder = GraphNeuralNetwork(
+            input_dim=config.structural_dim,
+            hidden_dim=256,
+            output_dim=128
+        )
+        
+        # 语法特征编码器
+        self.syntactic_encoder = TransformerEncoder(
+            vocab_size=config.vocab_size,
+            d_model=256,
+            nhead=8,
+            num_layers=4
+        )
+        
+        # 语义特征编码器 (基于预训练模型)
+        self.semantic_encoder = AutoModel.from_pretrained(config.semantic_model)
+        
+        # 特征融合层
+        self.feature_fusion = nn.Sequential(
+            nn.Linear(128 + 256 + 768, 512),
+            nn.ReLU(),
+            nn.Dropout(0.1),
+            nn.Linear(512, 256)
+        )
+        
+        # 相似性计算层
+        self.similarity_head = nn.Sequential(
+            nn.Linear(256 * 2, 128),
+            nn.ReLU(),
+            nn.Linear(128, 1),
+            nn.Sigmoid()
+        )
+    
+    def forward(self, structural_feat, syntactic_feat, semantic_feat):
+        # 分别编码不同特征
+        structural_emb = self.structural_encoder(structural_feat)
+        syntactic_emb = self.syntactic_encoder(syntactic_feat)
+        semantic_emb = self.semantic_encoder(semantic_feat).last_hidden_state.mean(dim=1)
+        
+        # 特征融合
+        fused_features = self.feature_fusion(
+            torch.cat([structural_emb, syntactic_emb, semantic_emb], dim=1)
+        )
+        
+        return fused_features
+    
+    def compute_similarity(self, features1, features2):
+        fused1 = self.forward(*features1)
+        fused2 = self.forward(*features2)
+        
+        # 计算相似度
+        similarity = self.similarity_head(
+            torch.cat([fused1, fused2], dim=1)
+        )
+        
+        return similarity
+4.2 训练策略
+4.2.1 对比学习训练
+python
+# src/training/contrastive_learning.py
+class ContrastiveTrainer:
+    def __init__(self, model, margin=1.0):
+        self.model = model
+        self.triplet_loss = nn.TripletMarginLoss(margin=margin)
+        self.contrastive_loss = nn.CosineEmbeddingLoss()
+    
+    def train_epoch(self, dataloader):
+        for batch in dataloader:
+            # 正样本对 (相似的修复补丁)
+            anchor_features = batch['anchor']
+            positive_features = batch['positive']
+            
+            # 负样本对 (不相似的修复补丁)  
+            negative_features = batch['negative']
+            
+            # 计算嵌入
+            anchor_emb = self.model(*anchor_features)
+            positive_emb = self.model(*positive_features)
+            negative_emb = self.model(*negative_features)
+            
+            # 三元组损失
+            triplet_loss = self.triplet_loss(anchor_emb, positive_emb, negative_emb)
+            
+            # 对比损失
+            contrastive_loss = self.contrastive_loss(
+                anchor_emb, positive_emb, 
+                torch.ones(anchor_emb.size(0))
+            )
+            
+            total_loss = triplet_loss + contrastive_loss
+            total_loss.backward()
+            
+            self.optimizer.step()
+            self.optimizer.zero_grad()
+4.2.2 多任务学习
+python
+# src/training/multi_task_learning.py
+class MultiTaskTrainer:
+    def __init__(self, model):
+        self.model = model
+        self.similarity_loss = nn.BCELoss()  # 相似性预测
+        self.pattern_loss = nn.CrossEntropyLoss()  # 模式分类
+        self.reconstruction_loss = nn.MSELoss()  # 自监督学习
+    
+    def compute_total_loss(self, batch):
+        losses = {}
+        
+        # 任务1: 相似性预测
+        similarity_pred = self.model.predict_similarity(batch)
+        losses['similarity'] = self.similarity_loss(
+            similarity_pred, batch['similarity_labels']
+        )
+        
+        # 任务2: 修复模式分类
+        pattern_pred = self.model.classify_pattern(batch)
+        losses['pattern'] = self.pattern_loss(
+            pattern_pred, batch['pattern_labels']
+        )
+        
+        # 任务3: 代码重构 (自监督)
+        reconstructed = self.model.reconstruct(batch)
+        losses['reconstruction'] = self.reconstruction_loss(
+            reconstructed, batch['original_code']
+        )
+        
+        # 加权总损失
+        total_loss = (
+            0.5 * losses['similarity'] +
+            0.3 * losses['pattern'] + 
+            0.2 * losses['reconstruction']
+        )
+        
+        return total_loss, losses
+4.3 模型优化与调参
+python
+# src/training/optimization.py
+class ModelOptimizer:
+    def __init__(self, model, config):
+        self.model = model
+        self.config = config
+        
+        # 优化器
+        self.optimizer = AdamW(
+            model.parameters(),
+            lr=config.learning_rate,
+            weight_decay=config.weight_decay
+        )
+        
+        # 学习率调度
+        self.scheduler = get_linear_schedule_with_warmup(
+            self.optimizer,
+            num_warmup_steps=config.warmup_steps,
+            num_training_steps=config.total_steps
+        )
+        
+        # 早停策略
+        self.early_stopping = EarlyStopping(
+            patience=config.patience,
+            min_delta=config.min_delta
+        )
+    
+    def train(self, train_loader, val_loader):
+        best_score = 0
+        for epoch in range(self.config.epochs):
+            # 训练阶段
+            self.model.train()
+            train_loss = self.train_epoch(train_loader)
+            
+            # 验证阶段
+            self.model.eval()
+            val_metrics = self.validate(val_loader)
+            
+            # 学习率调整
+            self.scheduler.step()
+            
+            # 早停检查
+            if self.early_stopping.should_stop(val_metrics['f1_score']):
+                break
+            
+            # 保存最佳模型
+            if val_metrics['f1_score'] > best_score:
+                best_score = val_metrics['f1_score']
+                self.save_best_model()
